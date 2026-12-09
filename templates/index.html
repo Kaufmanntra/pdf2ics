@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pdf => kalender</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#f5f6fa;color:#222}
+main{max-width:560px;margin:0 auto;padding:18px 18px 0;min-height:100vh}
+h1{font-size:22px;margin:6px 0 16px}
+.drop{border:2px dashed #8b93a7;border-radius:16px;padding:34px 12px;text-align:center;color:#556;background:#fff;cursor:pointer}
+.drop.over{border-color:#2563eb;background:#eef3ff}
+.drop b{display:block;font-size:34px}.drop small{color:#778}
+.btn{display:block;width:100%;margin-top:14px;padding:16px;border:0;border-radius:14px;background:#2563eb;color:#fff;font-size:17px;cursor:pointer}
+.btn.g{background:#16a34a}.btn:disabled{background:#a9b4c8;cursor:default}
+.btn.sec{background:none;color:#2563eb;margin-top:4px}
+.file,.ev{background:#fff;border-radius:12px;padding:10px 12px;margin-top:8px;font-size:15px}
+.file{display:flex;justify-content:space-between;align-items:center}
+.file button,.ev .edit{border:0;background:none;font-size:20px;padding:6px 10px;cursor:pointer;color:#556}
+.ev .top{display:flex;gap:10px;align-items:center}
+.ev .top>div{flex:1;min-width:0}.ev small{display:block;color:#667}
+.ev.off{opacity:.5}
+input[type=checkbox]{width:24px;height:24px;flex:none}
+.form{display:none;margin-top:10px;gap:8px;grid-template-columns:1fr 1fr}
+.ev.open .form{display:grid}
+.form label{font-size:12px;color:#667;display:block}
+.form input[type=text],.form input[type=date],.form input[type=time]{width:100%;padding:9px;border:1px solid #c5cad6;border-radius:8px;font:inherit;background:#fff}
+.form .full{grid-column:1/3}
+.sticky{position:sticky;bottom:0;background:linear-gradient(#f5f6fa00,#f5f6fa 30%);padding:14px 0 18px}
+#err{color:#b91c1c;margin-top:12px}
+.hint{color:#667;font-size:13px;margin-top:10px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>pdf =&gt; kalender</h1>
+
+  <section id="s1">
+    <div class="drop" id="drop"><b>📄</b>Dateien auswählen oder hierher ziehen<br><small>PDF, Foto, Text</small></div>
+    <input id="file" type="file" multiple hidden accept="{{ exts }}">
+    <div id="list"></div>
+    <button class="btn" id="go" disabled>In ICS umwandeln</button>
+  </section>
+
+  <section id="s2" hidden>
+    <h1 id="count" style="font-size:20px"></h1>
+    <div id="events"></div>
+    <p class="hint">Bitte mit dem Original abgleichen, die Erkennung kann Fehler machen.</p>
+    <div class="sticky">
+      <button class="btn g" id="save"></button>
+      <button class="btn sec" id="back">Zurück</button>
+    </div>
+  </section>
+
+  <div id="err"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let files=[], events=[], filename='kalender.ics';
+
+function setFiles(fl){
+  files=[...fl]; $('list').innerHTML='';
+  files.forEach((f,i)=>{
+    const d=document.createElement('div'); d.className='file';
+    const n=document.createElement('span'); n.textContent=f.name;
+    const x=document.createElement('button'); x.textContent='✕'; x.setAttribute('aria-label','Entfernen');
+    x.onclick=()=>{files.splice(i,1); setFiles(files)};
+    d.append(n,x); $('list').appendChild(d);
+  });
+  $('go').disabled=!files.length; $('err').textContent='';
+}
+$('drop').onclick=()=>$('file').click();
+$('file').onchange=()=>{setFiles([...files,...$('file').files]); $('file').value=''};
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')};
+$('drop').ondragleave=()=>$('drop').classList.remove('over');
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');setFiles([...files,...e.dataTransfer.files])};
+
+function fmt(d){const [y,m,t]=d.split('-');return `${t}.${m}.`}
+function sub(e){
+  let s=fmt(e.date)+(e.end_date?'–'+fmt(e.end_date):'');
+  s+=e.all_day===false?` · ${e.start_time||'?'}${e.end_time?'–'+e.end_time:''}`:' · ganztägig';
+  return s+(e.location?' · '+e.location:'');
+}
+function field(label,type,key,e,full){
+  const w=document.createElement('div'); if(full)w.className='full';
+  const l=document.createElement('label'); l.textContent=label;
+  const i=document.createElement('input'); i.type=type; i.value=e[key]||'';
+  i.oninput=()=>{e[key]=i.value; render1(e)};
+  l.appendChild(i); w.appendChild(l); return w;
+}
+function render1(e){ e._t.textContent=e.title; e._s.textContent=sub(e) }
+
+function renderEvents(){
+  $('events').innerHTML='';
+  events.forEach(e=>{
+    e.include=true;
+    const c=document.createElement('div'); c.className='ev';
+    const top=document.createElement('div'); top.className='top';
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=true;
+    cb.onchange=()=>{e.include=cb.checked;c.classList.toggle('off',!cb.checked);upd()};
+    const mid=document.createElement('div'); e._t=document.createElement('b'); e._s=document.createElement('small');
+    mid.append(e._t,e._s);
+    const ed=document.createElement('button'); ed.className='edit'; ed.textContent='✎'; ed.setAttribute('aria-label','Bearbeiten');
+    ed.onclick=()=>c.classList.toggle('open');
+    top.append(cb,mid,ed);
+    const f=document.createElement('div'); f.className='form';
+    f.append(field('Titel','text','title',e,true),field('Von','date','date',e),field('Bis','date','end_date',e));
+    const ad=document.createElement('div'); ad.className='full';
+    const al=document.createElement('label'); const ac=document.createElement('input'); ac.type='checkbox'; ac.checked=e.all_day!==false;
+    ac.style.cssText='width:18px;height:18px;vertical-align:middle;margin-right:6px';
+    ac.onchange=()=>{e.all_day=ac.checked; st.hidden=en.hidden=ac.checked; render1(e)};
+    al.append(ac,'ganztägig'); ad.appendChild(al); f.appendChild(ad);
+    const st=field('Beginn','time','start_time',e), en=field('Ende','time','end_time',e);
+    st.hidden=en.hidden=ac.checked; f.append(st,en,field('Ort','text','location',e,true),field('Beschreibung','text','description',e,true));
+    c.append(top,f); $('events').appendChild(c); render1(e);
+  });
+  upd();
+}
+function upd(){
+  const n=events.filter(e=>e.include).length;
+  $('save').textContent=`${n} Termin${n==1?'':'e'} als ICS speichern`; $('save').disabled=!n;
+}
+
+$('go').onclick=async()=>{
+  $('err').textContent=''; $('go').disabled=true; $('go').textContent='Wird umgewandelt … (bis ca. 1 Minute)';
+  const fd=new FormData(); files.forEach(f=>fd.append('files',f));
+  try{
+    const r=await fetch('convert',{method:'POST',body:fd}); const d=await r.json();
+    if(!r.ok) throw new Error(d.error||'Unbekannter Fehler');
+    events=d.events; filename=d.filename;
+    $('count').textContent=`${events.length} Termine gefunden`;
+    renderEvents(); $('s1').hidden=true; $('s2').hidden=false; scrollTo(0,0);
+  }catch(e){$('err').textContent=e.message}
+  $('go').disabled=!files.length; $('go').textContent='In ICS umwandeln';
+};
+$('back').onclick=()=>{$('s2').hidden=true;$('s1').hidden=false;$('err').textContent=''};
+
+$('save').onclick=async()=>{
+  $('err').textContent='';
+  const sel=events.filter(e=>e.include).map(({_t,_s,include,...rest})=>rest);
+  try{
+    const r=await fetch('ics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({events:sel})});
+    if(!r.ok) throw new Error((await r.json()).error||'Fehler');
+    const a=document.createElement('a'); a.href=URL.createObjectURL(await r.blob()); a.download=filename;
+    document.body.appendChild(a); a.click(); a.remove();
+  }catch(e){$('err').textContent=e.message}
+};
+</script>
+</body>
+</html>
