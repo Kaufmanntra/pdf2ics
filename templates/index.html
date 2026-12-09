@@ -41,7 +41,7 @@ input[type=checkbox]{width:24px;height:24px;flex:none}
     <div class="drop" id="drop"><b>📄</b>Dateien auswählen oder hierher ziehen<br><small>PDF, Foto, Text</small></div>
     <input id="file" type="file" multiple hidden accept="{{ exts }}">
     <div id="list"></div>
-    <button class="btn" id="go" disabled>In ICS umwandeln</button>
+    <button class="btn" id="go" disabled>In Kalenderdatei umwandeln</button>
   </section>
 
   <section id="s2" hidden>
@@ -133,7 +133,7 @@ $('go').onclick=async()=>{
     $('count').textContent=`${events.length} Termine gefunden`;
     renderEvents(); $('s1').hidden=true; $('s2').hidden=false; scrollTo(0,0);
   }catch(e){$('err').textContent=e.message}
-  $('go').disabled=!files.length; $('go').textContent='In ICS umwandeln';
+  $('go').disabled=!files.length; $('go').textContent='In Kalenderdatei umwandeln';
 };
 $('back').onclick=()=>{$('s2').hidden=true;$('s1').hidden=false;$('err').textContent=''};
 
